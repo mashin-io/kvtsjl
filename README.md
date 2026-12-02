@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/kvtsjl-logo.jpeg" alt="kvtsjl — typed, composable indexing facade" width="480">
+  <img src="https://raw.githubusercontent.com/mashin-io/kvtsjl/main/docs/kvtsjl-logo.jpeg" alt="kvtsjl — typed, composable indexing facade" width="480">
 </p>
 
 **kvtsjl** (*kv-tasjil*, from Arabic *tasjīl* تسجيل — “recording”) is a **typed, composable Python library for key–value storage with first-class indexing**.
@@ -904,4 +904,4 @@ Publishing the GitHub Release runs CI (tests, tag check, build) and uploads to P
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](https://github.com/mashin-io/kvtsjl/blob/main/LICENSE).
