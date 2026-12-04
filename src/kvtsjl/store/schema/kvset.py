@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import cast
+from typing import cast, overload
 
 from kvtsjl.exceptions import KvStoreScopeError
 from kvtsjl.schema.blob_ops import (
@@ -76,6 +76,19 @@ class KvSet[K, V, KBLOB, VBLOB](PhysicalSchema[K, V, KBLOB, VBLOB]):
             scope_schema=scope_schema,
         )
 
+    @overload
+    @staticmethod
+    def with_str_keys[VV, VVBLOB](
+        name: str,
+        *,
+        version: int | str = 1,
+        value_serde: SerDe[VV, VVBLOB],
+        ttl_policy: TtlPolicy | None = None,
+        key_layout: KeyLayout = KeyLayout.LITERAL,
+        scope_schema: tuple[str, ...] | None = None,
+    ) -> KvSet[str, VV, str, VVBLOB]: ...
+
+    @overload
     @staticmethod
     def with_str_keys[KK, VV, VVBLOB](
         name: str,
@@ -86,11 +99,28 @@ class KvSet[K, V, KBLOB, VBLOB](PhysicalSchema[K, V, KBLOB, VBLOB]):
         ttl_policy: TtlPolicy | None = None,
         key_layout: KeyLayout = KeyLayout.LITERAL,
         scope_schema: tuple[str, ...] | None = None,
+    ) -> KvSet[KK, VV, str, VVBLOB]: ...
+
+    @staticmethod
+    def with_str_keys[KK, VV, VVBLOB](
+        name: str,
+        *,
+        version: int | str = 1,
+        key_serde: SerDe[KK, str] | None = None,
+        value_serde: SerDe[VV, VVBLOB],
+        ttl_policy: TtlPolicy | None = None,
+        key_layout: KeyLayout = KeyLayout.LITERAL,
+        scope_schema: tuple[str, ...] | None = None,
     ) -> KvSet[KK, VV, str, VVBLOB]:
+        """A collection whose keys are stored as ``str``.
+
+        ``key_serde`` turns your key into that str; leave it out when your
+        keys already are strs.
+        """
         return KvSet(
             name=name,
             version=version,
-            key_serde=key_serde,
+            key_serde=key_serde if key_serde is not None else cast(SerDe[KK, str], SerDe.identity(str)),
             data_serde=value_serde,
             str_serde=SerDe.safe_str(),
             blob_ops=StrBlobOps(),
@@ -99,6 +129,19 @@ class KvSet[K, V, KBLOB, VBLOB](PhysicalSchema[K, V, KBLOB, VBLOB]):
             scope_schema=scope_schema,
         )
 
+    @overload
+    @staticmethod
+    def with_bytes_keys[VV, VVBLOB](
+        name: str,
+        *,
+        version: int | str = 1,
+        value_serde: SerDe[VV, VVBLOB],
+        ttl_policy: TtlPolicy | None = None,
+        key_layout: KeyLayout = KeyLayout.LITERAL,
+        scope_schema: tuple[str, ...] | None = None,
+    ) -> KvSet[bytes, VV, bytes, VVBLOB]: ...
+
+    @overload
     @staticmethod
     def with_bytes_keys[KK, VV, VVBLOB](
         name: str,
@@ -109,11 +152,28 @@ class KvSet[K, V, KBLOB, VBLOB](PhysicalSchema[K, V, KBLOB, VBLOB]):
         ttl_policy: TtlPolicy | None = None,
         key_layout: KeyLayout = KeyLayout.LITERAL,
         scope_schema: tuple[str, ...] | None = None,
+    ) -> KvSet[KK, VV, bytes, VVBLOB]: ...
+
+    @staticmethod
+    def with_bytes_keys[KK, VV, VVBLOB](
+        name: str,
+        *,
+        version: int | str = 1,
+        key_serde: SerDe[KK, bytes] | None = None,
+        value_serde: SerDe[VV, VVBLOB],
+        ttl_policy: TtlPolicy | None = None,
+        key_layout: KeyLayout = KeyLayout.LITERAL,
+        scope_schema: tuple[str, ...] | None = None,
     ) -> KvSet[KK, VV, bytes, VVBLOB]:
+        """A collection whose keys are stored as ``bytes``.
+
+        ``key_serde`` turns your key into that bytes; leave it out when your
+        keys already are bytess.
+        """
         return KvSet(
             name=name,
             version=version,
-            key_serde=key_serde,
+            key_serde=key_serde if key_serde is not None else cast(SerDe[KK, bytes], SerDe.identity(bytes)),
             data_serde=value_serde,
             str_serde=SerDe.utf8_bytes(),
             blob_ops=BytesBlobOps(),

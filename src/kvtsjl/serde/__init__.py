@@ -5,17 +5,76 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 import codecs
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields, is_dataclass
+import inspect
 import json
 import pickle
-from typing import cast
+from types import NoneType, UnionType
+from typing import (
+    TYPE_CHECKING,
+    Literal,
+    TypeAliasType,
+    Union,
+    cast,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 from kvtsjl.exceptions import KvStoreSerDeError
 from kvtsjl.serde.compress import CompressionCodec, compressed as _compressed, wire_compressed
 
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
+
 # JSON-encodable surface for json_* factories (deliberately broad, not object/Any).
 type JsonScalar = None | bool | int | float | str
 type JsonValue = JsonScalar | list[JsonValue] | dict[str, JsonValue]
+
+_JSON_SCALARS: tuple[object, ...] = (str, int, float, bool, NoneType)
+
+
+def _round_trips(t: object, aliases: frozenset[TypeAliasType] = frozenset()) -> bool:
+    """Whether a value of type ``t`` reads back from JSON as it was written."""
+    if t in _JSON_SCALARS:
+        return True
+    if isinstance(t, TypeAliasType):
+        return t in aliases or _round_trips(t.__value__, aliases | {t})
+    origin, args = get_origin(t), get_args(t)
+    if origin is Literal:
+        return all(a is None or type(a) in (str, int, bool) for a in args)
+    if origin is Union or origin is UnionType:
+        return all(_round_trips(a, aliases) for a in args)
+    if origin is list:
+        return _round_trips(args[0], aliases)
+    if origin is dict:
+        return args[0] is str and _round_trips(args[1], aliases)
+    return False
+
+
+def _check_json_dataclass(cls: type[object]) -> None:
+    if not (isinstance(cls, type) and is_dataclass(cls)):
+        raise TypeError(f"json_dataclass takes a dataclass, got {cls!r}")
+    name = cls.__name__
+    try:
+        hints = get_type_hints(cls)
+    except NameError as exc:
+        raise TypeError(f"cannot resolve the field types of {name}: {exc}") from exc
+    written = {f.name for f in fields(cls) if f.init}
+    for param in inspect.signature(cls).parameters:
+        if param not in written:
+            raise TypeError(
+                f"{name}({param}=…) is not a field JSON keeps, so a stored {name} could not be built again"
+            )
+    for f in fields(cls):
+        if not f.init:
+            raise TypeError(f"{name}.{f.name} is not an __init__ argument, so it could not be read back")
+        if not _round_trips(hints[f.name]):
+            raise TypeError(
+                f"{name}.{f.name}: {hints[f.name]!r} does not read back from JSON as written; "
+                "use str, int, float, bool, None, list[T], dict[str, T], their unions, "
+                "Literal or JsonValue, or kvtsjl.serde.pydantic for richer types"
+            )
 
 __all__ = [
     "CompressionCodec",
@@ -101,6 +160,27 @@ class SerDe[T, BLOB]:
                 v, separators=(",", ":"), default=str
             ).encode("utf-8"),
             deserializer=lambda b: json.loads(b.decode("utf-8")),
+            blob_type=bytes,
+        )
+
+    @staticmethod
+    def json_dataclass[D: DataclassInstance](value_type: type[D]) -> SerDe[D, bytes]:
+        """A dataclass as a JSON object of its fields, with nothing to install.
+
+        A value must read back as it was written, so every field's type is
+        checked when the serde is made: ``str``, ``int``, ``float``, ``bool``,
+        ``None``, ``list[T]``, ``dict[str, T]``, their unions, ``Literal`` of
+        those, and ``JsonValue``. Anything JSON would hand back as something
+        else — a ``datetime``, a nested dataclass, a tuple, ``Any`` — is
+        refused with a ``TypeError``; ``kvtsjl.serde.pydantic`` covers richer
+        types. Reading trusts what is stored, as a dataclass does.
+        """
+        _check_json_dataclass(value_type)
+        return SerDe[D, bytes](
+            serializer=lambda v: json.dumps(
+                asdict(v), separators=(",", ":"), allow_nan=False
+            ).encode("utf-8"),
+            deserializer=lambda b: value_type(**json.loads(b.decode("utf-8"))),
             blob_type=bytes,
         )
 
