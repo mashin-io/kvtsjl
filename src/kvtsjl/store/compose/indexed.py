@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import fields, is_dataclass
-from typing import Any, Literal, Never, cast, overload
+from typing import Any, Never, cast
 
 from kvtsjl.exceptions import KvStoreIndexError, PartialSyncError
-from kvtsjl.index.logical.abc import Index, IndexHit
+from kvtsjl.index.logical.abc import Index
 from kvtsjl.keymap_algebra.topology import Role, Target, Topology, WriteOptions
 from kvtsjl.scope import Scope
 from kvtsjl.store.compose.delegating import DelegatingKvStore
+from kvtsjl.store.compose.searchable import KeepsSearch
 from kvtsjl.store.compose.topology import StoreTopologyMixin
 from kvtsjl.store.logical import KvStore
 from kvtsjl.store.schema.policy import SyncPolicy
@@ -69,7 +70,9 @@ class _IndexesTarget[K, V](Target[K, V, Never]):
         return 0
 
 
-class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, V]):
+class IndexedKvStore[K, V, ViaT](
+    KeepsSearch[K, V, ViaT], StoreTopologyMixin[K, V], DelegatingKvStore[K, V]
+):
     """Primary store plus attached indexes; mutations sync all indexes.
 
     The store is the authority and the indexes one dependent, so every
@@ -96,11 +99,11 @@ class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, 
         # that answers: its own indexes, and — in a scoped view — the indexes
         # they were scoped from, so the object you attached works everywhere.
         # The originals are held, so an id cannot be reused while it is a key.
-        self._answering: dict[int, tuple[Index[Any, K, V, Any], Index[Any, K, V, Any]]] = {
+        self._answers: dict[int, tuple[Index[Any, K, V, Any], Index[Any, K, V, Any]]] = {
             id(index): (index, index) for index in self._indexes
         }
         for origin, own in origins:
-            self._answering.setdefault(id(origin), (origin, own))
+            self._answers.setdefault(id(origin), (origin, own))
         self._index_ids = {id(index) for index in self._indexes}
         if default_index is not None and id(default_index) not in self._index_ids:
             raise KvStoreIndexError("default_index must be one of the attached indexes")
@@ -114,21 +117,23 @@ class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, 
     def sync_policy(self) -> SyncPolicy:
         return self._sync_policy
 
-    @property
-    def via(self) -> ViaT | None:
+    # --- what ``Searchable`` asks of the store whose indexes answer ----------
+
+    def _indexed(self) -> IndexedKvStore[K, V, ViaT]:
+        return self
+
+    def _attached(self) -> tuple[Index[Any, K, V, Any], ...]:
+        return self._indexes
+
+    def _attached_default(self) -> Index[Any, K, V, Any] | None:
+        return self._default_index
+
+    def _via_bundle(self) -> ViaT | None:
         if self._bundle is None:
             return None
         for index in self._indexes:
             index.bind_store(self)
         return self._bundle
-
-    @property
-    def indexes(self) -> tuple[Index[Any, K, V, Any], ...]:
-        return self._indexes
-
-    @property
-    def default_index(self) -> Index[Any, K, V, Any] | None:
-        return self._default_index
 
     def topology(self) -> Topology[K, V]:
         """The store is the authority; the indexes a dependent derivation."""
@@ -152,7 +157,7 @@ class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, 
             ),
             bundle=self._remap_bundle(remap),
             sync_policy=self._sync_policy,
-            origins=[(origin, remap[id(own)]) for origin, own in self._answering.values()],
+            origins=[(origin, remap[id(own)]) for origin, own in self._answers.values()],
         )
 
     def _remap_bundle(
@@ -186,106 +191,13 @@ class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, 
             sync_policy=self._sync_policy,
         )
 
-    def _require_attached[Q, M](self, index: Index[Q, K, V, M]) -> Index[Q, K, V, M]:
+    def _answering[Q, M](self, index: Index[Q, K, V, M]) -> Index[Q, K, V, M]:
         """The index of this store's own that answers for ``index``.
 
         ``index`` itself, or — in a scoped view — this view's copy of the
         index it was scoped from, so a search names the index you attached.
         """
-        answering = self._answering.get(id(index))
+        answering = self._answers.get(id(index))
         if answering is None or answering[0] is not index:
             raise KvStoreIndexError("index is not attached to this store")
         return cast("Index[Q, K, V, M]", answering[1])
-
-    def search_hits[Q, M](
-        self, index: Index[Q, K, V, M], query: Q, *, limit: int = 100
-    ) -> list[IndexHit[K, M]]:
-        return list(self._require_attached(index).search(query, limit=limit))
-
-    def _hydrate(
-        self,
-        index: Index[Any, K, V, Any],
-        query: object,
-        *,
-        limit: int,
-        include_keys: bool,
-    ) -> list[V] | list[tuple[K, V]]:
-        hits = self.search_hits(index, query, limit=limit)
-        if not hits:
-            return []
-        keys = [hit.key for hit in hits]
-        found = self.batch_get(keys)
-        if include_keys:
-            return [(key, found[key]) for key in keys if key in found]
-        return [found[key] for key in keys if key in found]
-
-    @overload
-    def search[Q, M](
-        self,
-        index: Index[Q, K, V, M],
-        query: Q,
-        /,
-        *,
-        limit: int = 100,
-        include_keys: Literal[False] = False,
-    ) -> list[V]: ...
-
-    @overload
-    def search[Q, M](
-        self,
-        index: Index[Q, K, V, M],
-        query: Q,
-        /,
-        *,
-        limit: int = 100,
-        include_keys: Literal[True],
-    ) -> list[tuple[K, V]]: ...
-
-    @overload
-    def search(
-        self,
-        query: object,
-        /,
-        *,
-        limit: int = 100,
-        include_keys: Literal[False] = False,
-    ) -> list[V]: ...
-
-    @overload
-    def search(
-        self,
-        query: object,
-        /,
-        *,
-        limit: int = 100,
-        include_keys: Literal[True],
-    ) -> list[tuple[K, V]]: ...
-
-    def search(
-        self,
-        index_or_query: Index[Any, K, V, Any] | object,
-        query: object | None = None,
-        /,
-        *,
-        limit: int = 100,
-        include_keys: bool = False,
-    ) -> list[V] | list[tuple[K, V]]:
-        if query is None:
-            if self._default_index is None:
-                raise KvStoreIndexError(
-                    "no default index; use search(index, query) or indexed(single)"
-                )
-            return self._hydrate(
-                self._default_index,
-                index_or_query,
-                limit=limit,
-                include_keys=include_keys,
-            )
-        if not isinstance(index_or_query, Index):
-            raise TypeError("search(index, query) requires an Index as the first argument")
-        return self._hydrate(
-            cast(Index[Any, K, V, Any], index_or_query),
-            query,
-            limit=limit,
-            include_keys=include_keys,
-        )

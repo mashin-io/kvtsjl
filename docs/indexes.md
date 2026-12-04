@@ -58,7 +58,15 @@ assert store.search(terms, "hello")  # hydrated values
 hits = store.search_hits(terms, "world")
 ```
 
-An index holds what is written through the store it is attached to. Over a `fallback_read`, a record only the fallback holds is readable but not searched — as it is not scanned — and a read that promotes it does not index it: reads write only the fill. To bring those records in, copy them with [`fill_missing`](composition.md#filling-a-store-from-its-fallback), which writes each one through the composition, indexes included.
+An index holds what is written through the store it is attached to, so where it sits in a composition decides what it sees. A `fallback_read`, a `mirror` or a `readonly` view kept over an indexed store searches as that store does — `search`, `search_hits`, `indexes` and `.via`, typed the same, values read through the view, and still so when scoped or wrapped again:
+
+```python
+store = primary.indexed_as(find).fallback_read(legacy)   # a migration
+store.get("q2")                    # found in legacy, promoted through the index
+store.via.words("legacy")          # so it is found
+```
+
+That is the order for a migration: a promotion is a write into the indexed store, so it is indexed. With the index above the fallback instead — `primary.fallback_read(legacy).indexed_as(find)` — a record only the fallback holds is readable but not searched, as it is not scanned, and a promotion does not index it: reads write only the fill. Either way, [`fill_missing`](composition.md#filling-a-store-from-its-fallback) copies every record the fallback holds through the composition, indexes included.
 
 ---
 

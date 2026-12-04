@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 from kvtsjl.exceptions import KvStoreComposeError
 from kvtsjl.keymap_algebra.coalesce import CoalescedKeyMap
 from kvtsjl.scope import Scope, Scoped
@@ -76,8 +78,8 @@ class CoalescedKvStore[K, V](
         self._primary = primary
         self._secondary = secondary
 
-    def _clone_fanout(self, scope: Scope) -> CoalescedKvStore[K, V]:
-        return CoalescedKvStore(
+    def _clone_fanout(self, scope: Scope) -> Self:
+        return type(self)(
             self._primary.clone_with_scope(scope),
             self._secondary.clone_with_scope(scope),
             promote=self._promote,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, Self
 
 from kvtsjl.exceptions import KvStoreReadOnlyError
 from kvtsjl.scope import Scope
@@ -147,8 +147,8 @@ class ReadonlyKvStore[K, V](ReadableKvStore[K, V]):
     def tally_rows(self, spec: ScanSpec[K]) -> Tally:
         return self._underlying.tally_rows(spec)
 
-    def clone_with_scope(self, scope: Scope) -> ReadableKvStore[K, V]:
-        return ReadonlyKvStore(self._underlying.clone_with_scope(scope))
+    def clone_with_scope(self, scope: Scope) -> Self:
+        return type(self)(self._underlying.clone_with_scope(scope))
 
     def readonly(self) -> ReadableKvStore[K, V]:
         return self

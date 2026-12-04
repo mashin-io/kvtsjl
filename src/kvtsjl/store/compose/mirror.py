@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 from kvtsjl.keymap_algebra.topology import Role, Topology
 from kvtsjl.scope import Scope, Scoped
 from kvtsjl.store.compose.delegating import DelegatingKvStore
@@ -50,8 +52,8 @@ class MirrorKvStore[K, V](StoreTopologyMixin[K, V], DelegatingKvStore[K, V]):
             )
         )
 
-    def clone_with_scope(self, scope: Scope) -> KvStore[K, V]:
-        return MirrorKvStore(
+    def clone_with_scope(self, scope: Scope) -> Self:
+        return type(self)(
             self._primary.clone_with_scope(scope),
             self._secondary.clone_with_scope(scope),
             sync_policy=self._sync_policy,
