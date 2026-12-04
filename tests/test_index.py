@@ -165,8 +165,9 @@ def test_cross_scope_term_search_isolated() -> None:
     assert acme.search("acme-secret") == ["acme-secret"]
     assert zeta.search("zeta-secret") == ["zeta-secret"]
     assert zeta.search("acme-secret") == []
-    with pytest.raises(KvStoreIndexError, match="not attached"):
-        acme.search(idx, "acme-secret")
+    # The index you attached answers from the view's scope, and only from it.
+    assert acme.search(idx, "acme-secret") == ["acme-secret"]
+    assert acme.search(idx, "zeta-secret") == []
 
 
 def test_scope_slash_in_id_does_not_collide_index_buckets() -> None:
@@ -359,3 +360,23 @@ def test_a_scoped_index_is_still_its_own_class_and_shares_the_postings() -> None
     assert acme.search(scoped, "#x") == ["hello #x"]
     assert globex.search(globex.indexes[0], "#x") == []
     assert tags.scope.segments == ()
+
+
+def test_a_scoped_view_is_searched_with_the_index_you_attached() -> None:
+    """At every depth, each view answering from its own scope, and nothing else."""
+    kvset = KvSet.with_str_keys(
+        "idx", value_serde=SerDe.utf8_bytes(), scope_schema=("tenant", "user")
+    )
+    words = MemoryTermIndex[str, str](terms_of=lambda _key, value: value.split())
+    store = MemoryKvStore(kvset).indexed(words)
+    acme = store.scoped(tenant="acme")
+    alice, bob = acme.scoped(user="alice"), acme.scoped(user="bob")
+    alice.set("1", "hello alice")
+    bob.set("2", "hello bob")
+
+    assert alice.search(words, "hello") == ["hello alice"]
+    assert bob.search(words, "hello") == ["hello bob"]
+    assert alice.search(acme.indexes[0], "hello") == ["hello alice"]
+    assert [hit.key for hit in alice.search_hits(words, "hello")] == ["1"]
+    with pytest.raises(KvStoreIndexError, match="not attached"):
+        alice.search(MemoryTermIndex[str, str](terms_of=lambda _key, value: [value]), "hello")

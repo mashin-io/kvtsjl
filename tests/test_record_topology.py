@@ -627,6 +627,40 @@ def test_a_failure_says_which_side_of_the_commit_point_it_is_on(
     assert isinstance(caught.value.failures[failing], RuntimeError)
 
 
+@pytest.mark.parametrize(
+    ("failing", "error", "committed"),
+    [
+        ("row", UncommittedWriteError, False),
+        ("body", PartialSyncError, True),
+        ("index", PartialSyncError, True),
+    ],
+)
+@pytest.mark.parametrize("batch", [False, True], ids=["delete", "batch_delete"])
+def test_a_failed_delete_says_which_side_of_the_commit_point_it_is_on(
+    failing: str, error: type[RecordWriteError], committed: bool, batch: bool
+) -> None:
+    """A delete's commit point is the authority's removal, which comes first.
+
+    So a failure there removes nothing — every target still holds the record —
+    and one after it leaves the record removed and that part stale.
+    """
+    log: list[str] = []
+    topology = _sealed(log)
+    topology.write("k", "v", OPTS, _now())
+    held: dict[str, Any] = {t.name: t for t in (*topology.parts, *topology.targets)}
+    held[failing].fail = True
+
+    with pytest.raises(error) as caught:
+        if batch:
+            topology.batch_delete(["k"], _now())
+        else:
+            topology.delete("k", _now())
+    assert caught.value.committed is committed
+    assert isinstance(caught.value.failures[failing], RuntimeError)
+    if not committed:
+        assert all("k" in target.held for target in held.values())
+
+
 def test_a_best_effort_dependent_logs_rather_than_failing_the_write() -> None:
     log: list[str] = []
     primary = _Spy(log, "primary", Role.AUTHORITY)

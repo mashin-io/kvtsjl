@@ -157,7 +157,7 @@ def test_the_composition_drawn_runs_and_its_index_ids_carry_the_scope() -> None:
         ns["About"]("Q3 revenue", "report", "application/pdf", "run-7"), b"%PDF"
     )
     analyst.set("q3-revenue", artifact)
-    assert analyst.search(analyst.indexes[0], VectorQuery(content="Q3 revenue"), limit=1) == [
+    assert analyst.search(similar, VectorQuery(content="Q3 revenue"), limit=1) == [
         artifact
     ]
     assert replica.scoped(agent="analyst").get("q3-revenue") == artifact

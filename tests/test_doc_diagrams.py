@@ -203,7 +203,6 @@ def test_the_order_drawn_is_the_order_taken(section: str) -> None:
 ERRORS: dict[str, type[BaseException]] = {
     "UncommittedWriteError": UncommittedWriteError,
     "PartialSyncError": PartialSyncError,
-    "the medium's own error": RuntimeError,
 }
 
 

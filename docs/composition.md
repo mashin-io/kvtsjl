@@ -267,7 +267,7 @@ sequenceDiagram
 
     Note over you,index: delete: the authority, components, then dependents
     you->>about: delete, the record is gone
-    Note right of about: fails: the medium's own error, nothing removed
+    Note right of about: fails: UncommittedWriteError, nothing removed
     you->>content: delete
     Note right of content: fails: PartialSyncError
     you->>replica: delete
@@ -285,7 +285,7 @@ Each operation is one of those traversals plus when it stops, how it combines re
 5. **Scans list only records** — every key a scan yields is one `get` returns.
 6. **Reads write only fills, and a fill never replaces** — a promotion is a conditional write, so a value written since the miss is kept. A copy keeps the record's write clock, and so its remaining life, unless the target says its TTL counts from the copy (`copy_clock=CopyClock.COPY`, a cache).
 7. **Values flow downstream only** — fallback → authority → copies; a stale cache or a lagging replica is never written back.
-8. **Failures say which side of the commit they fell on** — `UncommittedWriteError` (`committed=False`): the record is absent; `PartialSyncError` (`committed=True`): it is present and a dependent is stale.
+8. **Failures say which side of the commit they fell on** — `UncommittedWriteError` (`committed=False`): the change did not take and the record is as it was; `PartialSyncError` (`committed=True`): it took, and a part or dependent is stale. A delete's commit point is the authority's removal, so a delete that fails there removes nothing.
 9. **Unsupported is never best-effort** — a `KvStoreUnsupported` (asking a medium for something it cannot do) is raised under every sync policy, never logged away.
 10. **Budgets don't couple targets** — GC gives each target the full budget.
 11. **After-commit work waits for your commit** — over a store in your transaction, index and copy syncs, and the removal of a deleted record's body, queue until `flush_index_syncs()` (or `discard_index_syncs()` on rollback).

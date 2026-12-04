@@ -236,8 +236,10 @@ check each one, against the compositions kvtsjl ships and ones it does not.
    ``fill_missing`` can write a stale cache or a lagging replica back into
    the authority.
 8. **Failures carry their side of the commit point.**
-   :class:`UncommittedWriteError` (``committed=False``) before it,
-   :class:`PartialSyncError` (``committed=True``) after it. A target that is
+   :class:`UncommittedWriteError` (``committed=False``) at or before it,
+   :class:`PartialSyncError` (``committed=True``) after it — for a delete as
+   for a write: the authority's removal is a delete's commit point, so its
+   failure removes nothing and the record is as it was. A target that is
    itself a composition reports its own outcome, and the parent maps it
    through the role that child plays — so the answer is right at every level.
    When the caller owns the commit, the commit point is the caller's commit:
@@ -1134,7 +1136,10 @@ class Topology[K, V]:
         what: str,
         op: Callable[[Target[K, V, object], K], bool],
     ) -> bool:
-        removed = [op(t, key) for t in self._removed_now()]
+        removed = [
+            self._remove_now(target, what, lambda t=target: op(t, key))
+            for target in self._removed_now()
+        ]
         for target in self._removed_after_commit():
             self._sync_one(target, what, syncs, lambda t=target: op(t, key))
         return removed[0] if self.authority is not None else any(removed)
@@ -1155,10 +1160,27 @@ class Topology[K, V]:
         if authority is None:
             for target in self.components:
                 held |= target.batch_exists(unique)
-        counts = [op(t, unique) for t in self._removed_now()]
+        counts = [
+            self._remove_now(target, what, lambda t=target: op(t, unique))
+            for target in self._removed_now()
+        ]
         for target in self._removed_after_commit():
             self._sync_one(target, what, syncs, lambda t=target: op(t, unique), policy)
         return counts[0] if authority is not None else len(held)
+
+    def _remove_now[R](
+        self, target: Target[K, V, object], what: str, run: Callable[[], R]
+    ) -> R:
+        """Remove from a target removed at once: the authority is the commit point.
+
+        Its failure leaves the record as it was — nothing after it has run —
+        so it is the uncommitted side of law 8, as a failed write there is.
+        With no authority there is no commit point, and a component's failure
+        is its own.
+        """
+        if target.role is not Role.AUTHORITY:
+            return run()
+        return _committing(target.name, target.role, run, what=what)
 
     def _removed_now(self) -> list[Target[K, V, object]]:
         """The authority alone — or, with no commit point, every component."""
@@ -1519,8 +1541,8 @@ def _clock(meta: RecordStat | None) -> datetime | None:
     return None if meta is None else meta.write_clock
 
 
-def _committing[T](name: str, role: Role, run: Callable[[], T]) -> T:
-    """Run a write on or before the commit point, reclassifying a failure.
+def _committing[T](name: str, role: Role, run: Callable[[], T], *, what: str = "write") -> T:
+    """Run a write or removal on or before the commit point, reclassifying a failure.
 
     - a ``COMPONENT`` failure is before the commit point, whatever the child
       says about its own record;
@@ -1538,7 +1560,7 @@ def _committing[T](name: str, role: Role, run: Callable[[], T]) -> T:
         if role is Role.AUTHORITY and isinstance(exc, RecordWriteError):
             raise
         raise UncommittedWriteError(
-            f"{name} failed before the record was committed",
+            f"{name} {what} failed at or before the commit point; the record is as it was",
             failures={name: exc},
         ) from exc
 

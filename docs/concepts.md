@@ -127,8 +127,8 @@ A write stores your value — and in an index, your document, its vector and the
 
 ## Errors that say what happened
 
-- `UncommittedWriteError` — the write failed before its commit point; the record is as it was.
-- `PartialSyncError` — the record is committed; a copy or index after it is stale.
+- `UncommittedWriteError` — the write or delete failed at or before its commit point; the record is as it was.
+- `PartialSyncError` — the write or delete took; a part, copy or index after its commit point is stale.
 - `KvStoreConflict` — `update` lost every attempt to concurrent writers and wrote nothing.
 - `KvStoreUnsupported` — the medium cannot do what was asked (an atomic replace on a filesystem, a query under `Pushdown.STRICT` that would run in process). Never logged away, under any sync policy.
 - `KvStoreScopeError` — a key outside the view's scope, or naming too few of its kinds.

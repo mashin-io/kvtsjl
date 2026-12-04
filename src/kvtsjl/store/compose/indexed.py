@@ -88,9 +88,19 @@ class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, 
         default_index: Index[Any, K, V, Any] | None = None,
         bundle: ViaT | None = None,
         sync_policy: SyncPolicy = SyncPolicy.REQUIRED,
+        origins: Sequence[tuple[Index[Any, K, V, Any], Index[Any, K, V, Any]]] = (),
     ) -> None:
         super().__init__(underlying)
         self._indexes: tuple[Index[Any, K, V, Any], ...] = tuple(indexes)
+        # Each index this store answers for, by identity, and the one of its own
+        # that answers: its own indexes, and — in a scoped view — the indexes
+        # they were scoped from, so the object you attached works everywhere.
+        # The originals are held, so an id cannot be reused while it is a key.
+        self._answering: dict[int, tuple[Index[Any, K, V, Any], Index[Any, K, V, Any]]] = {
+            id(index): (index, index) for index in self._indexes
+        }
+        for origin, own in origins:
+            self._answering.setdefault(id(origin), (origin, own))
         self._index_ids = {id(index) for index in self._indexes}
         if default_index is not None and id(default_index) not in self._index_ids:
             raise KvStoreIndexError("default_index must be one of the attached indexes")
@@ -142,6 +152,7 @@ class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, 
             ),
             bundle=self._remap_bundle(remap),
             sync_policy=self._sync_policy,
+            origins=[(origin, remap[id(own)]) for origin, own in self._answering.values()],
         )
 
     def _remap_bundle(
@@ -176,9 +187,15 @@ class IndexedKvStore[K, V, ViaT](StoreTopologyMixin[K, V], DelegatingKvStore[K, 
         )
 
     def _require_attached[Q, M](self, index: Index[Q, K, V, M]) -> Index[Q, K, V, M]:
-        if id(index) not in self._index_ids:
+        """The index of this store's own that answers for ``index``.
+
+        ``index`` itself, or — in a scoped view — this view's copy of the
+        index it was scoped from, so a search names the index you attached.
+        """
+        answering = self._answering.get(id(index))
+        if answering is None or answering[0] is not index:
             raise KvStoreIndexError("index is not attached to this store")
-        return index
+        return cast("Index[Q, K, V, M]", answering[1])
 
     def search_hits[Q, M](
         self, index: Index[Q, K, V, M], query: Q, *, limit: int = 100

@@ -58,6 +58,8 @@ assert store.search(terms, "hello")  # hydrated values
 hits = store.search_hits(terms, "world")
 ```
 
+An index holds what is written through the store it is attached to. Over a `fallback_read`, a record only the fallback holds is readable but not searched — as it is not scanned — and a read that promotes it does not index it: reads write only the fill. To bring those records in, copy them with [`fill_missing`](composition.md#filling-a-store-from-its-fallback), which writes each one through the composition, indexes included.
+
 ---
 
 ## Vector search
@@ -122,7 +124,7 @@ alice = notebook.scoped(user="alice")
 alice.search(alice.via.meaning, VectorQuery(content="dark theme"))
 ```
 
-`store.indexes` lists them in order when they were attached with `.indexed(...)`. Searching a scoped view with the index object you attached to the unscoped store raises `KvStoreIndexError` ("not attached to this store").
+`store.indexes` lists them in order when they were attached with `.indexed(...)`. A scoped view is searched with the index you attached — `alice.search(words, "dark")` — and answers from that view's scope alone; `alice.indexes` holds the view's own copies. An index that was never attached raises `KvStoreIndexError` ("not attached to this store").
 
 ## What a vector index needs
 
