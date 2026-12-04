@@ -76,7 +76,7 @@ class ChromaVectorIndex[K, V, D, META](
 
     def __init__(
         self,
-        index_set: IndexSet[K, D, str, META],
+        index_set: IndexSet[K, V, D, str, META],
         collection: Collection,
         merge_data_fn: Callable[[K, V, D | None], D],
         *,

@@ -112,13 +112,11 @@ def test_a_patch_view_creates_no_entries_and_the_owner_does() -> None:
     assert _owner().creates_entries is True
 
 
-def test_a_patch_view_that_declares_nothing_refuses_to_delete() -> None:
-    """kvtsjl will not guess which fields are someone else's."""
-    owner, patch = _owner(), _patch()
-    _write(owner, "k", {"text": "hello", "vec": [1.0]})
+def test_a_view_that_declares_neither_document_nor_fields_is_refused_when_made() -> None:
+    """It could create no entry and write no field of one: every write a no-op.
 
-    with pytest.raises(KvStoreIndexError, match="owned_fields"):
-        patch.delete("k")
-    with pytest.raises(KvStoreUnsupported, match="owned_fields"):
-        patch.unset("k")
-    assert owner.get("k") is not None, "the entry was damaged before refusing"
+    kvtsjl will not guess which fields are someone else's, so it says so where
+    the view is made, not in a search that finds nothing.
+    """
+    with pytest.raises(KvStoreIndexError, match="neither document_of nor owned_fields"):
+        _patch()

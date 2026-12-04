@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import copy
+from typing import Self
 
 from kvtsjl.bind.namespace import CollectionBinding, NamespaceBinder, resolve_collection_binding
 from kvtsjl.index.logical.abc import Index
@@ -30,11 +32,11 @@ class IndexBackend[Q, K, V, D, M, ID, META, COLL, E](
     ``score``). Use ``EmptyEnvelope`` when ``M`` is ``D`` alone.
     """
 
-    index_set: IndexSet[K, D, ID, META]
+    index_set: IndexSet[K, V, D, ID, META]
 
     def __init__(
         self,
-        index_set: IndexSet[K, D, ID, META],
+        index_set: IndexSet[K, V, D, ID, META],
         *,
         scope: Scope | None = None,
         binder: NamespaceBinder[ID, COLL] | None = None,
@@ -47,10 +49,31 @@ class IndexBackend[Q, K, V, D, M, ID, META, COLL, E](
             binder=binder,
             binding=binding,
         )
+        self.check_index_set()
+
+    def check_index_set(self) -> None:
+        """Refuse an ``IndexSet`` this backend could build but never use.
+
+        Runs once, when the index is made, so a set that would leave every
+        write a no-op fails there rather than in a search that finds nothing.
+        """
 
     @property
-    def physical(self) -> IndexSet[K, D, ID, META]:
+    def physical(self) -> IndexSet[K, V, D, ID, META]:
         return self.index_set
+
+    def _rescoped(self, scope: Scope) -> Self:
+        """This index, bound to ``scope``: the same engine, class and settings.
+
+        What a backend that can be scoped returns from ``clone_with_scope``.
+        A copy rather than a constructor call, so a subclass stays itself
+        whatever its ``__init__`` takes; unbound, so the scoped store it
+        joins can bind it.
+        """
+        clone = copy.copy(self)
+        clone.scope = scope
+        clone._store = None
+        return clone
 
     def _str_serde(self) -> SerDe[str, ID]:
         return self.index_set.str_serde

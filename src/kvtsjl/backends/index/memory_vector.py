@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import datetime
 import math
-from typing import Any, cast, override
+from typing import Any, Self, cast, override
 
 from kvtsjl.bind import NativeStrCollectionBinder
 from kvtsjl.exceptions import KvStoreIndexError
@@ -57,7 +57,7 @@ class MemoryVectorIndex[K, V, D, ID, META, Q](
 
     def __init__(
         self,
-        index_set: IndexSet[K, D, ID, META],
+        index_set: IndexSet[K, V, D, ID, META],
         merge_data_fn: Callable[[K, V, D | None], D],
         *,
         embed_content: Callable[[Q], Sequence[float]] | None = None,
@@ -82,16 +82,9 @@ class MemoryVectorIndex[K, V, D, ID, META, Q](
         # ranked, so the top-k is drawn from in-scope entries only.
         return True
 
-    def clone_with_scope(self, scope: Scope) -> MemoryVectorIndex[K, V, D, ID, META, Q]:
+    def clone_with_scope(self, scope: Scope) -> Self:
         """A view of the same storage, bound to ``scope``."""
-        return type(self)(
-            self.index_set,
-            self.merge_data_fn,
-            embed_content=self.embed_content,
-            sync_on_write=self.sync_on_write,
-            scope=scope,
-            root=self._root,
-        )
+        return self._rescoped(scope)
 
     @property
     def _vectors(self) -> dict[Any, tuple[float, ...]]:

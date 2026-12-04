@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import ABC
 from typing import cast, override
 
-from kvtsjl.exceptions import KvStoreIndexUnsupported
+from kvtsjl.exceptions import KvStoreIndexError, KvStoreIndexUnsupported
 from kvtsjl.index.backend import IndexBackend
 from kvtsjl.index.logical.envelope import VectorEnvelope
 from kvtsjl.index.logical.vector import VectorIndex, VectorRecord
@@ -21,6 +21,21 @@ class VectorIndexBackend[Q, K, V, D, ID, META, COLL](
     ``IndexSet`` projection hooks (``embedding_of``, ``document_of``) apply here on
     ``meta_of``; logical ``VectorIndex`` only builds ``D`` via ``merge_data``.
     """
+
+    @override
+    def check_index_set(self) -> None:
+        """A view must own entries (``document_of``) or patch them (``owned_fields``).
+
+        With neither, it can create no entry and has no fields of its own to
+        write into one another view created, so every write would be skipped.
+        """
+        if self.index_set.document_of is None and self.index_set.owned_fields is None:
+            raise KvStoreIndexError(
+                f"{type(self).__name__} {self.index_set.name!r} has neither "
+                "document_of nor owned_fields, so every write would be skipped: "
+                "give it document_of to create entries, or owned_fields to write "
+                "its own fields into entries another view creates"
+            )
 
     def supports_scoped_index(self) -> bool:
         """Whether this index isolates entries by the scope it is bound to."""

@@ -18,7 +18,8 @@ def null_meta_index_set[K](
     name: str,
     *,
     id_serde: SerDe[K, str],
-) -> IndexSet[K, None, str, str]:
+) -> IndexSet[K, object, None, str, str]:
+    """An index set with no hooks, so it reads nothing from a value and fits any."""
     return IndexSet.with_str_ids(
         name,
         id_serde=id_serde,

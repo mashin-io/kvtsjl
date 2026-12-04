@@ -337,3 +337,25 @@ def test_indexed_gc_expired_syncs_indexes() -> None:
         assert store.search("gone") == []
         assert store.search("stay") == ["y"]
         assert store.get("stay") == "y"
+
+
+class Hashtags(MemoryTermIndex[str, str]):
+    """A subclass whose constructor takes nothing the base does."""
+
+    def __init__(self) -> None:
+        super().__init__(terms_of=lambda _key, value: [t for t in value.split() if t[0] == "#"])
+
+
+def test_a_scoped_index_is_still_its_own_class_and_shares_the_postings() -> None:
+    kvset = KvSet.with_str_keys("idx", value_serde=SerDe.utf8_bytes(), scope_schema=("tenant",))
+    tags = Hashtags()
+    store = MemoryKvStore(kvset).indexed(tags)
+    acme, globex = store.scoped(tenant="acme"), store.scoped(tenant="globex")
+    acme.set("1", "hello #x")
+
+    (scoped,) = acme.indexes
+    assert type(scoped) is Hashtags
+    assert scoped is not tags and scoped._root is tags._root  # pyright: ignore[reportPrivateUsage]
+    assert acme.search(scoped, "#x") == ["hello #x"]
+    assert globex.search(globex.indexes[0], "#x") == []
+    assert tags.scope.segments == ()

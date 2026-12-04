@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import cast
+from typing import Self, cast
 
 from kvtsjl.backends.index._null_meta import NullMetaIndexBackend, null_meta_index_set
 from kvtsjl.bind import NativeStrCollectionBinder
@@ -68,13 +68,13 @@ class MemoryKeyIndex[K, V](NullMetaIndexBackend[K, K, V]):
     def __init__(
         self,
         *,
-        index_set: IndexSet[K, None, str, str] | None = None,
+        index_set: IndexSet[K, V, None, str, str] | None = None,
         sync_on_write: bool = True,
         scope: Scope | None = None,
         root: _KeyIndexRoot[K] | None = None,
     ) -> None:
         wire = index_set or cast(
-            IndexSet[K, None, str, str],
+            IndexSet[K, V, None, str, str],
             null_meta_index_set("mem-keys", id_serde=SerDe.identity(str)),
         )
         super().__init__(wire, scope=scope, binder=NativeStrCollectionBinder())
@@ -84,13 +84,8 @@ class MemoryKeyIndex[K, V](NullMetaIndexBackend[K, K, V]):
     def _keys(self) -> set[K]:
         return self._root.for_scope(self.scope)
 
-    def clone_with_scope(self, scope: Scope) -> MemoryKeyIndex[K, V]:
-        return MemoryKeyIndex(
-            index_set=self.index_set,
-            sync_on_write=self.sync_on_write,
-            scope=scope,
-            root=self._root,
-        )
+    def clone_with_scope(self, scope: Scope) -> Self:
+        return self._rescoped(scope)
 
     def search(self, query: K, *, limit: int = 100) -> Sequence[IndexHit[K, None]]:
         if limit <= 0:
@@ -139,13 +134,13 @@ class MemoryTermIndex[K, V](NullMetaIndexBackend[str, K, V]):
         self,
         terms_of: Callable[[K, V], Sequence[str]],
         *,
-        index_set: IndexSet[K, None, str, str] | None = None,
+        index_set: IndexSet[K, V, None, str, str] | None = None,
         sync_on_write: bool = True,
         scope: Scope | None = None,
         root: _TermIndexRoot[K] | None = None,
     ) -> None:
         wire = index_set or cast(
-            IndexSet[K, None, str, str],
+            IndexSet[K, V, None, str, str],
             null_meta_index_set("mem-terms", id_serde=SerDe.identity(str)),
         )
         super().__init__(wire, scope=scope, binder=NativeStrCollectionBinder())
@@ -156,14 +151,8 @@ class MemoryTermIndex[K, V](NullMetaIndexBackend[str, K, V]):
     def _postings(self) -> _TermPostings[K]:
         return self._root.for_scope(self.scope)
 
-    def clone_with_scope(self, scope: Scope) -> MemoryTermIndex[K, V]:
-        return MemoryTermIndex(
-            self.terms_of,
-            index_set=self.index_set,
-            sync_on_write=self.sync_on_write,
-            scope=scope,
-            root=self._root,
-        )
+    def clone_with_scope(self, scope: Scope) -> Self:
+        return self._rescoped(scope)
 
     def search(self, query: str, *, limit: int = 100) -> Sequence[IndexHit[K, None]]:
         if limit <= 0:

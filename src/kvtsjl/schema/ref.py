@@ -32,8 +32,8 @@ class WireRef[KBLOB]:
         )
 
     @classmethod
-    def from_index_set[K, D, KeyBlob, META](
-        cls, index_set: IndexSet[K, D, KeyBlob, META]
+    def from_index_set[K, V, D, KeyBlob, META](
+        cls, index_set: IndexSet[K, V, D, KeyBlob, META]
     ) -> WireRef[KeyBlob]:
         return WireRef(
             name=index_set.name,

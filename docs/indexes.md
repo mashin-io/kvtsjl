@@ -129,6 +129,6 @@ alice.search(alice.via.meaning, VectorQuery(content="dark theme"))
 `IndexSet` says how a record becomes an index entry:
 
 - `embedding_of(key, value)` — the vector, or pass `embedding` on the entry's metadata;
-- `document_of(key, value)` — the text stored with it. **A vector index without `document_of` only patches entries another view created**: on its own it creates none, so it indexes nothing;
+- `document_of(key, value)` — the text stored with it. A view with it creates entries; a view without it only writes its `owned_fields` into entries another view created, and one that declares neither is refused when it is made, since every write to it would be skipped;
 - `merge_data_fn(key, value, previous)` (on the index) — the metadata kept with each entry, given what was there before;
 - `embed_content` (on the index) — how a query's `content` becomes a vector, for `VectorQuery(content=...)`.
