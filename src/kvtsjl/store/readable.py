@@ -6,6 +6,7 @@ from abc import ABC
 from collections.abc import Iterator
 from typing import Any
 
+from kvtsjl.exceptions import KvStoreUnsupported
 from kvtsjl.keymap import ReadableKeyMap
 from kvtsjl.store.capabilities import ScannableMixin, ScopedMixin
 from kvtsjl.store.streaming import StreamDest, StreamingReadView, open_dest
@@ -25,7 +26,7 @@ class ReadableKvStore[K, V](ReadableKeyMap[K, V], ScopedMixin, ScannableMixin[K,
         Forwarded through compositions exactly as ``supports_write_clock`` is;
         leaves answer from their value serde.
         """
-        raise NotImplementedError(
+        raise KvStoreUnsupported(
             f"{type(self).__name__} does not support streaming"
         )
 
@@ -68,7 +69,7 @@ class ReadableKvStore[K, V](ReadableKeyMap[K, V], ScopedMixin, ScannableMixin[K,
         The iterator may hold a file handle or HTTP response open; callers
         drain it or close it.
         """
-        raise NotImplementedError(
+        raise KvStoreUnsupported(
             f"{type(self).__name__} does not support read_stream"
         )
 

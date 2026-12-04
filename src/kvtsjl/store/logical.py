@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Self, cast
 
 from kvtsjl.batching import chunk_sequence
-from kvtsjl.exceptions import KvStoreError, PartialSyncError
+from kvtsjl.exceptions import KvStoreError, KvStoreUnsupported, PartialSyncError
 from kvtsjl.keymap import ConditionalWrite, Decision, Keep, KeyMap, Put, Versioned
 from kvtsjl.scope import Scope, Scoped
 from kvtsjl.store.capabilities import ExpiringMixin, TtlWritesMixin
@@ -123,8 +123,8 @@ class KvStore[K, V](
     # ``self: KvStore[K, bytes]`` restricts these to stores whose value *is* the
     # a chunkable surface type. Calling them on any other value type is a type
     # error, not a method that exists and refuses — the distinction this
-    # codebase keeps coming back to. NotImplementedError is left for a real
-    # backend limit.
+    # codebase keeps coming back to. A real limit of the medium, or of the
+    # serde, is a KvStoreUnsupported, so a best-effort sync cannot log it away.
     #
     # ``Chunkable`` is bytes-or-str because those are the value types that can
     # be split and rejoined at all; whether the *serde* can also be applied
@@ -256,7 +256,7 @@ class KvStore[K, V](
         precisely what callers use this for. Small-value leaves (memory, Redis)
         may buffer, but they override and say so.
         """
-        raise NotImplementedError(f"{type(self).__name__} does not support set_stream")
+        raise KvStoreUnsupported(f"{type(self).__name__} does not support set_stream")
 
     @abstractmethod
     def set(

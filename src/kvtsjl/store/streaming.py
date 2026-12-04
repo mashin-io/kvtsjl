@@ -25,6 +25,7 @@ from datetime import datetime
 import os
 from typing import IO, TYPE_CHECKING, Any, cast
 
+from kvtsjl.exceptions import KvStoreUnsupported
 from kvtsjl.serde import SerDe, StreamingSerDe
 from kvtsjl.store.schema.ttl import TtlPolicy
 
@@ -95,7 +96,7 @@ def require_streaming_serde[T, BLOB](
         # without inspecting them. ``KvStore.streaming()`` is where a caller
         # names it and it is checked.
         return cast("StreamingSerDe[T, Any, BLOB]", value_serde)
-    raise NotImplementedError(
+    raise KvStoreUnsupported(
         f"{backend}.{op} needs a value serde that can encode incrementally "
         f"(a StreamingSerDe); {type(value_serde).__name__} has to see the "
         "whole value, so there is nothing to stream"

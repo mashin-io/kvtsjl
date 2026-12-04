@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Self, cast
 
 from kvtsjl.bind.namespace import CollectionBinding
+from kvtsjl.exceptions import KvStoreUnsupported
 from kvtsjl.keymap import ConditionalWrite, Versioned
 from kvtsjl.keymap_algebra.topology import MissingPage
 from kvtsjl.scope import Scope, Scoped
@@ -139,7 +140,7 @@ class LeafKvStore[K, V, KBLOB, VBLOB, COLL](KvStore[K, V]):
     ) -> None:
         stream_fn = getattr(self._backend, "set_stream", None)
         if not callable(stream_fn):
-            raise NotImplementedError(f"{type(self._backend).__name__} does not support set_stream")
+            raise KvStoreUnsupported(f"{type(self._backend).__name__} does not support set_stream")
         stream_fn(key, source, ttl=ttl, created_at=created_at, size=size)
 
     def stream_chunk_type(self) -> type[Any]:
@@ -154,7 +155,7 @@ class LeafKvStore[K, V, KBLOB, VBLOB, COLL](KvStore[K, V]):
     ) -> Iterator[Chunkable] | None:
         stream_fn = getattr(self._backend, "read_stream", None)
         if not callable(stream_fn):
-            raise NotImplementedError(
+            raise KvStoreUnsupported(
                 f"{type(self._backend).__name__} does not support read_stream"
             )
         return cast("Iterator[Chunkable] | None", stream_fn(key))

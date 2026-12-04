@@ -130,6 +130,13 @@ class FilesystemBlobDriver(BlobDriver):
         self._apply_sidecar(path, headers)
         return True
 
+    def delete_if_version(self, key: str, version: str) -> bool:
+        """Refused: a filesystem cannot remove a file only if it is unchanged."""
+        raise KvStoreUnsupported(
+            "the filesystem has no atomic compare-and-delete; an update can "
+            "insert where no file is, but not replace or remove one"
+        )
+
     def write_stream(
         self,
         key: str,

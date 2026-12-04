@@ -29,6 +29,8 @@ from kvtsjl.exceptions import (
     KvStoreTtlUnsupported,
     KvStoreUnsupported,
     PartialSyncError,
+    RecordWriteError,
+    UncommittedWriteError,
 )
 from kvtsjl.index import (
     EmptyEnvelope,
@@ -138,6 +140,7 @@ __all__ = [
     "ReadableKvStore",
     "ReadonlyKvStore",
     "RecordStat",
+    "RecordWriteError",
     "ScanQuery",
     "Scope",
     "Scoped",
@@ -146,6 +149,7 @@ __all__ = [
     "StrBlobOps",
     "SyncPolicy",
     "TtlPolicy",
+    "UncommittedWriteError",
     "VectorEnvelope",
     "VectorIndex",
     "VectorIndexBackend",

@@ -439,7 +439,7 @@ class Target[K, V, P](ABC):
         options: WriteOptions,
         size: int | None,
     ) -> None:
-        raise NotImplementedError(f"{self.name} cannot take a stream")
+        raise KvStoreUnsupported(f"{self.name} cannot take a stream")
 
     def delete(self, key: K) -> bool:
         raise KvStoreError(f"{self.name} cannot be deleted from")
@@ -478,7 +478,7 @@ class Target[K, V, P](ABC):
     def read_stream[C: (bytes, str)](
         self: Target[K, V, C], key: K
     ) -> Iterator[C] | None:
-        raise NotImplementedError(f"{self.name} cannot be streamed")
+        raise KvStoreUnsupported(f"{self.name} cannot be streamed")
 
     def keys(self, page_size: int) -> Iterator[K]:
         """Every key held here, listed ``page_size`` at a time."""
@@ -893,7 +893,7 @@ class Topology[K, V]:
     def _require_whole(self, op: str) -> Target[K, V, V]:
         authority = self.whole_authority
         if authority is None:
-            raise NotImplementedError(
+            raise KvStoreUnsupported(
                 f"{op}: a record assembled from parts is not one value"
             )
         return authority
@@ -1525,10 +1525,15 @@ def _committing[T](name: str, role: Role, run: Callable[[], T]) -> T:
     - a ``COMPONENT`` failure is before the commit point, whatever the child
       says about its own record;
     - an ``AUTHORITY`` failure keeps a child composition's answer — the
-      child's commit point *is* this record's.
+      child's commit point *is* this record's;
+    - a :class:`KvStoreUnsupported` is not a failure, and stays what it is:
+      the composition asked a medium for something it does not do, and
+      retrying cannot help.
     """
     try:
         return run()
+    except KvStoreUnsupported:
+        raise
     except Exception as exc:
         if role is Role.AUTHORITY and isinstance(exc, RecordWriteError):
             raise

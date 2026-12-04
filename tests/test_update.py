@@ -154,8 +154,10 @@ def test_a_medium_that_cannot_replace_refuses_only_a_replace(
     assert files.update("k", _bump) == "1"
     assert files.get_or_set("k", lambda: "mine") == "1"
     assert files.update("k", lambda v: Keep()) == "1"
-    with pytest.raises(KvStoreUnsupported):
+    with pytest.raises(KvStoreUnsupported, match="filesystem has no atomic compare-and-replace"):
         files.update("k", _bump)
+    with pytest.raises(KvStoreUnsupported, match="filesystem has no atomic compare-and-delete"):
+        files.update("k", lambda v: Remove())
     assert files.get("k") == "1"
 
 

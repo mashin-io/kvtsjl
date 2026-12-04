@@ -49,7 +49,7 @@ Don't see your system? Implement a `KvBackend` (see [Extending](extending.md)) a
 ## Install
 
 ```bash
-pip install kvtsjl
+pip install kvtsjl               # core: memory, filesystem, SQL (SQLite) stores
 
 # Optional integrations
 pip install 'kvtsjl[pydantic]'   # kvtsjl.serde.pydantic
@@ -57,7 +57,6 @@ pip install 'kvtsjl[redis]'      # RedisKvStore
 pip install 'kvtsjl[s3]'         # S3KvStore (AWS S3 / MinIO)
 pip install 'kvtsjl[gcs]'        # GcsKvStore
 pip install 'kvtsjl[azure]'      # AzureBlobKvStore
-pip install 'kvtsjl[sql]'        # SqlDbKvStore (SQLite adapter in stdlib)
 pip install 'kvtsjl[chroma]'     # ChromaVectorIndex
 pip install 'kvtsjl[zstd]'       # SerDe.compressed("zstd", …)
 pip install 'kvtsjl[lz4]'        # SerDe.compressed("lz4", …)
@@ -72,7 +71,7 @@ pip install 'kvtsjl[dev]'        # tests, ruff, pyright + all extras
 | `s3` | `from kvtsjl.backends.s3 import S3KvStore` |
 | `gcs` | `from kvtsjl.backends.gcs import GcsKvStore` |
 | `azure` | `from kvtsjl.backends.azure import AzureBlobKvStore` |
-| `sql` | `from kvtsjl.backends.sql import SqlDbKvStore, SqliteSqlDbClientAdapter` |
+| none: SQLite is in the standard library | `from kvtsjl.backends.sql import SqlDbKvStore, SqliteSqlDbClientAdapter` |
 | `chroma` | `from kvtsjl.backends.index.chroma import ChromaVectorIndex, ChromaQuery` |
 | `zstd` | `SerDe.compressed("zstd", inner_bytes_serde)` |
 | `lz4` | `SerDe.compressed("lz4", inner_bytes_serde)` |

@@ -17,11 +17,13 @@ import random
 import tempfile
 from typing import Any, cast
 
+import fakeredis
 import pytest
 
-from kvtsjl import KvSet, MemoryKvStore, SerDe
+from kvtsjl import KvSet, MemoryKvStore, SerDe, SyncPolicy
 from kvtsjl.backends.filesystem import FilesystemKvStore
-from kvtsjl.exceptions import UncommittedWriteError
+from kvtsjl.backends.redis import RedisKvStore
+from kvtsjl.exceptions import KvStoreUnsupported, PartialSyncError, UncommittedWriteError
 from kvtsjl.serde import ChainedStreamingSerDe, CompressedSerDe, StreamingSerDe
 from kvtsjl.serde.compress import STREAM_CHUNK, CompressionCodec
 from kvtsjl.store.streaming import StreamingReadView, StreamingView, close_stream
@@ -161,7 +163,7 @@ def test_non_byte_store_raises_rather_than_buffering() -> None:
     store = MemoryKvStore(
         KvSet.with_str_keys("docs", key_serde=SerDe.identity(str), value_serde=SerDe.json_bytes())
     )
-    with pytest.raises(NotImplementedError, match="encode incrementally"):
+    with pytest.raises(KvStoreUnsupported, match="encode incrementally"):
         store.set_stream("k", io.BytesIO(b"{}"))  # type: ignore[arg-type]
 
 
@@ -402,7 +404,7 @@ def test_text_store_refuses_when_the_serde_cannot_chunk() -> None:
             ),
         )
     )
-    with pytest.raises(NotImplementedError, match="encode incrementally"):
+    with pytest.raises(KvStoreUnsupported, match="encode incrementally"):
         store.set_stream("k", io.StringIO("abc"))
 
 
@@ -504,9 +506,9 @@ def test_value_transforming_compositions_refuse_rather_than_buffer() -> None:
 
     a, b = fs_store(None), fs_store(None)
     for composed in (a.imap(lambda v: v, lambda v: v), KvStore.zip(a, b)):
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(KvStoreUnsupported):
             composed.set_stream("k", io.BytesIO(b"x"))
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(KvStoreUnsupported):
             composed.get_to("k", io.BytesIO())
 
 
@@ -669,7 +671,7 @@ def test_streaming_view_refused_when_the_serde_cannot_chunk() -> None:
             "docs", key_serde=SerDe.identity(str), value_serde=SerDe.json_bytes()
         )
     )
-    with pytest.raises(NotImplementedError, match="encode incrementally"):
+    with pytest.raises(KvStoreUnsupported, match="encode incrementally"):
         store.streaming(dict)
 
 
@@ -964,3 +966,38 @@ class _StubS3Client:
 
     def get_object(self, **_kw: object) -> dict[str, object]:
         return {"Body": self._body, "ContentLength": 11}
+
+
+@pytest.mark.parametrize("sync_policy", list(SyncPolicy))
+def test_a_copy_that_cannot_stream_is_refused_under_every_sync_policy(
+    sync_policy: SyncPolicy, fake_redis: fakeredis.FakeRedis
+) -> None:
+    """A medium with no streaming write is a refusal, not a failure to log away.
+
+    Best-effort tolerates a copy *failing*; one asked for something it does not
+    do would otherwise be left without the value, silently, on every write. The
+    record is committed, so it is a partial sync, and what the copy said is kept.
+    """
+    kvset = KvSet.with_str_keys("blobs", value_serde=SerDe.identity(bytes))
+    replica = RedisKvStore.flat(kvset, fake_redis)
+    primary = fs_store(None)
+    mirrored = primary.mirror(replica, sync_policy=sync_policy)
+
+    with pytest.raises(PartialSyncError) as raised:
+        mirrored.set_stream("k", io.BytesIO(b"data"))
+    (refusal,) = raised.value.failures.values()
+    assert isinstance(refusal, KvStoreUnsupported)
+    assert primary.get("k") == b"data"
+
+
+def test_an_authority_that_cannot_stream_refuses_before_anything_is_written(
+    fake_redis: fakeredis.FakeRedis,
+) -> None:
+    """A refusal at the commit point stays a refusal, not an uncommitted write."""
+    kvset = KvSet.with_str_keys("blobs", value_serde=SerDe.identity(bytes))
+    copy = fs_store(None)
+    mirrored = RedisKvStore.flat(kvset, fake_redis).mirror(copy)
+
+    with pytest.raises(KvStoreUnsupported, match="set_stream"):
+        mirrored.set_stream("k", io.BytesIO(b"data"))
+    assert copy.get("k") is None
